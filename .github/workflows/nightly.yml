@@ -6,6 +6,10 @@
 # released (the `nightly-passed` job in release.yml). To get there sooner than
 # tonight, run it by hand: Actions → Nightly → Run workflow, on main. A run by
 # hand always tests, changed or not.
+#
+# A failure on main opens a GitHub issue labelled nightly-failure (or comments
+# on the open one); the next run that passes closes it. See
+# scripts/ci/nightly-report.sh.
 name: Nightly
 permissions:
   contents: read
@@ -205,6 +209,31 @@ jobs:
           -Iscc "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
           -Monitor dist\gwatch-windows-amd64.exe -Agent dist\gwatch-agent-windows-amd64.exe
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  report:
+    name: Report to GitHub Issues
+    # Failures on main open (or add to) the nightly-failure issue; a passing
+    # run closes it. Runs by hand on other branches report nothing.
+    needs:
+    - changes
+    - macos
+    - databases
+    - browser-real-server
+    - linux-service
+    - authenticode
+    if: always() && github.ref == 'refs/heads/main' && (needs.changes.result == 'failure' || needs.changes.outputs.run == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        persist-credentials: false
+    - name: Open, update or close the nightly-failure issue
+      env:
+        GH_TOKEN: ${{ github.token }}
+        NEEDS: ${{ toJSON(needs) }}
+      run: sh scripts/ci/nightly-report.sh
 'on':
   schedule:
   - cron: 23 3 * * *

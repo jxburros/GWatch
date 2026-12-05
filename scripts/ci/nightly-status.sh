@@ -20,8 +20,9 @@ sha=${2:-}
 case "$mode" in ran | passed) ;; *) echo "usage: $0 ran|passed <sha>" >&2; exit 2 ;; esac
 [ -n "$sha" ] || { echo "usage: $0 ran|passed <sha>" >&2; exit 2; }
 
-# The decision job does not test anything, so it does not count.
+# The decision and reporting jobs do not test anything, so they do not count.
 gate='Has main changed?'
+report='Report to GitHub Issues'
 
 if ! ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?head_sha=$sha&status=completed&per_page=50" \
 	--jq '.workflow_runs[].id'); then
@@ -32,7 +33,7 @@ fi
 for id in $ids; do
 	# The latest attempt of each job (a re-run replaces a failed attempt).
 	conclusions=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?filter=latest&per_page=100" \
-		--jq ".jobs[] | select(.name != \"$gate\") | .conclusion") || continue
+		--jq ".jobs[] | select(.name != \"$gate\" and .name != \"$report\") | .conclusion") || continue
 	[ -n "$conclusions" ] || continue
 	case "$mode" in
 	ran)

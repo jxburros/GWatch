@@ -77,7 +77,7 @@ jobs:
       run: |
         shellcheck scripts/install.sh scripts/install-agent.sh scripts/test-installers.sh \
           packaging/build-server.sh packaging/nfpm/gwatch/*.sh scripts/ci/linux-service-test.sh \
-          scripts/ci/nightly-status.sh
+          scripts/ci/nightly-status.sh scripts/ci/nightly-report.sh
         sh scripts/test-installers.sh
     - name: Release workflow signs before it hashes
       # Authenticode before the setup programs, the checksums, the winget hash

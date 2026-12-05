@@ -98,6 +98,11 @@ only warns.
 | `browser-real-server` ("Browser tests against a real server") | `ubuntu-latest` | `tests/e2e/real-server.spec.mjs` against a real GWatch (`GWATCH_REAL=1`), keeping the traces when it fails |
 | `linux-service` ("Service lifecycle (Linux)") | `ubuntu-latest` | `scripts/ci/linux-service-test.sh binary`: `gwatch install --no-start` leaves the service stopped; then asserts the unit runs as `gwatch` with `/var/lib/gwatch` and only `CAP_NET_RAW`, passes `systemd-analyze verify` and scores at most 4.5 in `systemd-analyze security`, answers `/api/health`, logs its start to the journal, takes a first administrator, a sign-in and a ping check with a result, and leaves nothing behind after `gwatch uninstall --purge --yes` |
 | `authenticode` ("Authenticode dry run (Windows)") | `windows-latest` | dry-runs the release's Authenticode signing with a throwaway certificate ([below](RELEASING.md#authenticode-signing)) |
+| `report` ("Report to GitHub Issues") | `ubuntu-latest` | `scripts/ci/nightly-report.sh`, on `main` only: a failed job opens an issue labelled `nightly-failure`, or comments on the one already open, naming the failed jobs, the commit and the run; a run in which every job passed closes it |
+
+To run the nightly tier at any time, open **Actions → Nightly → Run workflow** and pick the
+branch (normally `main`). A run by hand always tests, whether or not the commit has been
+tested before, and only a run on `main` reports to GitHub Issues.
 
 ### Release (`release.yml`)
 
