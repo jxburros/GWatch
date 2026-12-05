@@ -12,8 +12,9 @@ release is published as `v<VERSION>` by the Release workflow, dispatched from
 
 ## 0.8.14 (not yet released)
 
-GWatch only; gwatch-agent is unchanged. No change to the program: this
-release brings the browser tests back to life on GitHub's current runners.
+GWatch 0.8.14 and gwatch-agent 0.8.10 ship together. No change to either
+program: this release brings the browser tests back to life on GitHub's
+current runners.
 
 ### Development
 
