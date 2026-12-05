@@ -113,7 +113,7 @@ export async function mount(root, ctx) {
     // only starts once something in Configure has been changed.
     if (state.blank && !c) {
       state.view = null; state.lastSeries = [];
-      host.append(emptyState({ icon: 'chart', title: 'A blank chart', text: 'Tick the metrics to plot under Configure, or open a saved chart from the list.', compact: true }));
+      host.append(emptyState({ icon: 'chart', title: 'A blank chart', text: 'Tick the metrics to plot under Configure, or change a setting there and GWatch picks the checks. A saved chart opens from the list.', compact: true }));
       return;
     }
     state.view = renderConfiguredChart(host, state.cfg, { title: c ? c.name : 'Chart', fetch: fetchHistory, onData: (list) => { state.lastSeries = list; } });

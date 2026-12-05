@@ -344,3 +344,17 @@ test('syncQuery sets and clears keys, and leaves another view alone', async () =
   syncQuery('/nodes', { group: 'Lab' });
   assert.equal(window.location.hash, '#/dashboard');
 });
+
+// A projected wallboard takes its look from its address. Applying it must not
+// replace the look this browser remembers for GWatch itself (#302).
+test('applyTheme and applyAccent leave the remembered look alone when asked not to persist', async () => {
+  const { applyAccent } = await import('../../web/components.js');
+  applyTheme('light');
+  applyAccent('#112233');
+  applyTheme('dark', { persist: false });
+  applyAccent('#445566', { persist: false });
+  assert.equal(currentTheme(), 'dark', 'the page takes the new theme');
+  assert.equal(document.documentElement.style.getPropertyValue('--accent-rgb'), '68, 85, 102', 'and the new accent');
+  assert.equal(localStorage.getItem('gw.theme'), 'light', 'the remembered theme is untouched');
+  assert.equal(localStorage.getItem('gw.accent'), '#112233', 'and so is the remembered accent');
+});

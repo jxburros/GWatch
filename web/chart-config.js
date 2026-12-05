@@ -279,6 +279,11 @@ export function describeChartConfig(cfg) {
 
 /* ---------- Editor ---------- */
 
+/** What the picker says with nothing ticked. The Charts page's blank chart
+ *  says the same thing in its own words, and a test holds the two together:
+ *  they once contradicted each other (#216). */
+export const NOTHING_TICKED = 'Nothing ticked: GWatch picks the checks';
+
 /**
  * The metric picker (#68, #73): every node's checks, each a disclosure that
  * lists the metrics that check can be charted by as checkboxes. Any number
@@ -383,7 +388,7 @@ export function metricPicker(nodes, selected = [], { onChange, loadNode = (id) =
   }
   function updateCount() {
     const k = sel.size;
-    countEl.textContent = k ? `${plural(k, 'metric')} ticked` : 'Nothing ticked: GWatch picks the checks';
+    countEl.textContent = k ? `${plural(k, 'metric')} ticked` : NOTHING_TICKED;
     clearBtn.disabled = !k;
   }
   updateCount();

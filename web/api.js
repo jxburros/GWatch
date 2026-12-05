@@ -289,3 +289,14 @@ export function debounce(fn, wait = 500, maxWait = Math.max(2000, wait * 4)) {
     t = setTimeout(run, wait);
   };
 }
+
+/** Whether there is a release worth interrupting someone for. A development
+ *  build (`go run .`, a CI build) is "older" than every release, so the service
+ *  reports one as available; but whoever runs a build from source did not ask
+ *  to be moved to a release, so neither the badge nor the prompt offers it.
+ *  Settings › Updates still shows it, and says the build is a development one.
+ *  @param {{ updateAvailable?: boolean, error?: string, currentIsDev?: boolean } | null | undefined} last
+ *  @returns {boolean} */
+export function updateWorthOffering(last) {
+  return !!(last?.updateAvailable && !last.error && !last.currentIsDev);
+}

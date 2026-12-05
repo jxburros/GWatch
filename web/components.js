@@ -167,10 +167,15 @@ export function onThemeChange(fn) { themeListeners.add(fn); return () => themeLi
 function notifyTheme() { for (const fn of themeListeners) { try { fn(); } catch (e) { console.error(e); } } }
 
 let systemMedia = null;
-/** Apply "dark" | "light" | "system" to the document and remember it locally. */
-export function applyTheme(theme) {
+/** Apply "dark" | "light" | "system" to the document and remember it locally.
+ *  `persist: false` applies it to this page only: a projected wallboard takes
+ *  its look from its address, and must not leave it behind as the look of the
+ *  main interface in the same browser.
+ *  @param {string} theme
+ *  @param {{ persist?: boolean }} [opts] */
+export function applyTheme(theme, { persist = true } = {}) {
   const t = ['dark', 'light', 'system'].includes(theme) ? theme : 'dark';
-  try { localStorage.setItem('gw.theme', t); } catch { /* ignore */ }
+  if (persist) { try { localStorage.setItem('gw.theme', t); } catch { /* ignore */ } }
   const resolve = () => (t === 'system' ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : t);
   const before = document.documentElement.getAttribute('data-theme');
   document.documentElement.setAttribute('data-theme', resolve());
@@ -200,14 +205,16 @@ export function hexToRgb(hex) {
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
   return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : null;
 }
-/** Apply an accent colour (hex) to the document. */
-export function applyAccent(hex) {
+/** Apply an accent colour (hex) to the document. `persist: false` as for applyTheme.
+ *  @param {string} hex
+ *  @param {{ persist?: boolean }} [opts] */
+export function applyAccent(hex, { persist = true } = {}) {
   const rgb = hexToRgb(hex);
   if (!rgb) return;
   const value = rgb.join(', ');
   const changed = document.documentElement.style.getPropertyValue('--accent-rgb') !== value;
   document.documentElement.style.setProperty('--accent-rgb', value);
-  try { localStorage.setItem('gw.accent', hex.toLowerCase()); } catch { /* ignore */ }
+  if (persist) { try { localStorage.setItem('gw.accent', hex.toLowerCase()); } catch { /* ignore */ } }
   if (changed) notifyTheme();
 }
 /* A viewer may not change the theme for everyone, so a theme or accent a

@@ -46,7 +46,7 @@ export function create(shell) {
     const inclHist = checkbox({ label: 'Include performance history and events (bigger archive)', checked: true });
     const createResult = h('div', { role: 'status' });
     const createBtn = h('button', { class: 'btn btn-primary', type: 'button', onclick: async () => {
-      if (pw.value.length < 4) { toast('Use a password of at least 4 characters', { kind: 'error' }); pw.focus(); return; }
+      if (pw.value.length < 8) { toast('Use a password of at least 8 characters', { kind: 'error' }); pw.focus(); return; }
       if (pw.value !== pw2.value) { toast('The passwords do not match', { kind: 'error' }); pw2.focus(); return; }
       const done = busy(createBtn, 'Creating…');
       try { const b = await api.post('/api/backups', { password: pw.value, includeHistory: inclHist.input.checked }); replace(createResult, banner('up', `Backup created: ${b.fileName} (${bytes(b.sizeBytes)})`)); pw.value = ''; pw2.value = ''; load(); }

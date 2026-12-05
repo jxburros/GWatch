@@ -26,9 +26,11 @@ const token = params.get('token') || '';
 // A projected board may be opened on a screen nobody has configured, so the
 // address may carry the look with it: ?mode=light&accent=ff9f6e. (The
 // board's own theme is part of its layout, not of the address.)
-applyTheme(params.get('mode') === 'light' ? 'light' : 'dark');
+// It is this page's look only: a board previewed in the browser GWatch itself
+// is used in must not change what that remembers (persist: false).
+applyTheme(params.get('mode') === 'light' ? 'light' : 'dark', { persist: false });
 const accent = params.get('accent');
-if (accent && /^#?[0-9a-f]{6}$/i.test(accent)) applyAccent(accent.startsWith('#') ? accent : `#${accent}`);
+if (accent && /^#?[0-9a-f]{6}$/i.test(accent)) applyAccent(accent.startsWith('#') ? accent : `#${accent}`, { persist: false });
 
 if (!id) {
   showProblem('This address is missing the wallboard it should show.',
