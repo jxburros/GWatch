@@ -221,6 +221,13 @@ certificate and could print `--pin sha256:…`, which is the same convenience
 without disabling verification permanently on a token-bearing client — and was
 **declined**. Recorded so it is not re-proposed as though it were an oversight.
 
+What `--insecure` has always meant when pairing is trust on first use: the key
+the server shows then is kept as `certPin` and a different one is refused. From
+agent 0.8.10 an agent enrolled with `--token` does the same (issue #295); before
+that it skipped verification on every connection, which was a defect and not
+this decision. The declined proposal, a `--pin` printed by the pairing dialog,
+stays declined.
+
 ## 10. A packaged agent belongs to its package manager. It does not update itself.
 
 **Decided** (issue #77). The agent now also ships as a `.deb`, an `.rpm`, a
