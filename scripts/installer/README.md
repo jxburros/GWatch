@@ -54,7 +54,7 @@ plain `iscc gwatch.iss` works for a quick local test build.
 
 ## Not building it at all
 
-CI compiles both setup programs on every push and pull request. Open the run on
+CI compiles both setup programs on every pull request. Open the run on
 the **Actions** tab and download the **`gwatch-windows-installer`** artefact.
 Tagging `v0.1.0` attaches both to the GitHub release — see
 [`docs/development/RELEASING.md`](../../docs/development/RELEASING.md).

@@ -1,0 +1,211 @@
+# The nightly tier: the slower platforms, databases and end-to-end checks,
+# run once a night, and only on a night when main has changed. Each check here
+# runs nowhere else; ci.yml says how the three tiers divide the work.
+#
+# A release is not built until this workflow has passed on the commit being
+# released (the `nightly-passed` job in release.yml). To get there sooner than
+# tonight, run it by hand: Actions → Nightly → Run workflow, on main. A run by
+# hand always tests, changed or not.
+name: Nightly
+permissions:
+  contents: read
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  GOTOOLCHAIN: local
+jobs:
+  changes:
+    name: Has main changed?
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        persist-credentials: false
+    - id: decide
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        if [ "$GITHUB_EVENT_NAME" != schedule ]; then
+          echo "run by hand: testing $GITHUB_SHA"
+          echo "run=true" >> "$GITHUB_OUTPUT"
+        elif sh scripts/ci/nightly-status.sh ran "$GITHUB_SHA"; then
+          echo "main has not changed since it was last tested; nothing to do tonight"
+          echo "run=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "run=true" >> "$GITHUB_OUTPUT"
+        fi
+  macos:
+    name: Test (macOS)
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: macos-latest
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        persist-credentials: false
+    - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+      with:
+        go-version: 1.26.x
+        check-latest: true
+        cache: true
+    - name: go vet, go test
+      # Deliberately lean, but this is what compiles and exercises
+      # internal/sysmetrics/collect_darwin.go.
+      run: |
+        go vet ./...
+        go test -count=1 ./...
+  databases:
+    name: Store under other databases (Linux)
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: gwatch
+          POSTGRES_PASSWORD: gwatch
+          POSTGRES_DB: gwatch
+        ports:
+        - 5432:5432
+        options: --health-cmd "pg_isready -U gwatch" --health-interval 5s --health-timeout 5s --health-retries 20
+      mysql:
+        image: mysql:8
+        env:
+          MYSQL_ROOT_PASSWORD: gwatch
+          MYSQL_DATABASE: gwatch
+        ports:
+        - 3306:3306
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1 -pgwatch --silent" --health-interval 5s --health-timeout
+          5s --health-retries 30
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        persist-credentials: false
+    - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+      with:
+        go-version: 1.26.x
+        check-latest: true
+        cache: true
+    # The default driver (modernc.org/sqlite) is tested on every pull request;
+    # these are the other databases and SQLite drivers GWatch can be built for.
+    - name: Store under PostgreSQL
+      env:
+        GWATCH_TEST_DB: postgres
+        GWATCH_TEST_PG_DSN: postgres://gwatch:gwatch@localhost:5432/gwatch?sslmode=disable
+      run: go test -count=1 . ./internal/store/... ./internal/backup/... ./internal/api/... ./internal/engine/...
+        ./internal/hostmon/...
+    - name: Store under MySQL
+      env:
+        GWATCH_TEST_DB: mysql
+        GWATCH_TEST_MYSQL_DSN: root:gwatch@tcp(127.0.0.1:3306)/gwatch
+      run: go test -count=1 . ./internal/store/... ./internal/backup/... ./internal/api/... ./internal/engine/...
+        ./internal/hostmon/...
+    - name: Store under ncruces/go-sqlite3
+      run: |
+        go vet -tags sqlite_ncruces ./...
+        go test -tags sqlite_ncruces -count=1 ./internal/store/... ./internal/api/... ./internal/engine/... ./internal/backup/...
+    - name: Store under mattn/go-sqlite3 (cgo)
+      env:
+        CGO_ENABLED: '1'
+      run: |
+        go vet -tags sqlite_cgo ./...
+        go test -tags sqlite_cgo -count=1 ./internal/store/... ./internal/api/... ./internal/engine/... ./internal/backup/...
+  browser-real-server:
+    name: Browser tests against a real server
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        persist-credentials: false
+    - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+      with:
+        go-version: 1.26.x
+        check-latest: true
+        cache: true
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      with:
+        node-version: '22'
+        cache: npm
+    - name: Browser tests against real server
+      # tests/e2e/real-server.spec.mjs; the mock-backend specs run in ci.yml.
+      run: |
+        npm ci
+        npx playwright install --with-deps chromium
+        GWATCH_REAL=1 npx playwright test
+    - name: Keep the real-server browser traces
+      if: failure()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: real-server-playwright-traces
+        path: test-results/
+        if-no-files-found: ignore
+        retention-days: 14
+  linux-service:
+    name: Service lifecycle (Linux)
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        persist-credentials: false
+    - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+      with:
+        go-version: 1.26.x
+        check-latest: true
+        cache: true
+    - name: Install, check, use and purge the service
+      run: |
+        go build -o "$RUNNER_TEMP/gwatch" .
+        sh scripts/ci/linux-service-test.sh binary "$RUNNER_TEMP/gwatch"
+  authenticode:
+    name: Authenticode dry run (Windows)
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - name: Keep LF line endings
+      run: git config --global core.autocrlf false
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        persist-credentials: false
+    - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+      with:
+        go-version: 1.26.x
+        check-latest: true
+        cache: true
+    - name: Build the Windows executables
+      run: |
+        mkdir -p dist
+        CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=ci-${GITHUB_SHA::7}" -o dist/gwatch-windows-amd64.exe .
+        CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=ci-${GITHUB_SHA::7}" -o dist/gwatch-agent-windows-amd64.exe ./cmd/gwatch-agent
+    - name: Install Inno Setup
+      run: choco install innosetup --version=6.7.1 --allow-downgrade --no-progress -y
+      shell: pwsh
+    - name: Authenticode dry run (no secrets)
+      # The release's signing logic without its Azure account: the unsigned,
+      # half-configured and configured paths of the configuration step, then the
+      # signed path end to end with a throwaway certificate -- executables,
+      # setup programs, the uninstallers Inno Setup signs, and verification.
+      shell: pwsh
+      run: |
+        pwsh -NoProfile -File scripts/ci/authenticode-dry-run.ps1 `
+          -Iscc "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
+          -Monitor dist\gwatch-windows-amd64.exe -Agent dist\gwatch-agent-windows-amd64.exe
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+'on':
+  schedule:
+  - cron: 23 3 * * *
+  workflow_dispatch: null

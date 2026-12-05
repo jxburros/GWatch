@@ -169,7 +169,7 @@ Each document owns its own "when to update" rules:
 | `make mcp-test` | The `mcp/` module |
 | `python3 scripts/ci/check-md-links.py .` | Relative links and anchors in Markdown |
 
-CI (`.github/workflows/ci.yml`) additionally covers Windows (installers, PowerShell, Authenticode dry run), macOS collectors, PostgreSQL 16 and MySQL 8, the Docker image, server and agent packages, and the systemd service lifecycle. Do not claim those were exercised locally when they were not.
+CI additionally covers, in three tiers that each run a check once (`docs/development/DEVELOPMENT.md#continuous-integration`): on every pull request (`ci.yml`) Windows (tests, installers, PowerShell); each night `main` changed (`nightly.yml`) macOS collectors, PostgreSQL 16 and MySQL 8, the other SQLite drivers, the real-server browser tests, the systemd service lifecycle and the Authenticode dry run; and at each release (`release.yml`) govulncheck, the Docker image and the server and agent packages. Do not claim those were exercised locally when they were not.
 
 Never claim a test passed if it was not run.
 

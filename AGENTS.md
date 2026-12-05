@@ -172,7 +172,7 @@ npm run test:e2e # Playwright + axe
 python3 scripts/ci/check-md-links.py .   # Markdown links and anchors
 ```
 
-Windows installers, macOS collectors, PostgreSQL/MySQL, packaging and the service lifecycle are exercised in CI and by the hand checks in `docs/development/RELEASE-TEST-PLAN.md`. Do not claim something was tested if it was not.
+Windows installers, macOS collectors, PostgreSQL/MySQL, packaging and the service lifecycle are exercised in CI (pull-request, nightly and release tiers; `docs/development/DEVELOPMENT.md#continuous-integration`) and by the hand checks in `docs/development/RELEASE-TEST-PLAN.md`. Do not claim something was tested if it was not.
 
 ---
 

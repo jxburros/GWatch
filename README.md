@@ -2,7 +2,7 @@
 
 # GWatch
 
-[![CI](https://github.com/jxburros/GWatch/actions/workflows/ci.yml/badge.svg)](https://github.com/jxburros/GWatch/actions/workflows/ci.yml)
+[![Nightly](https://github.com/jxburros/GWatch/actions/workflows/nightly.yml/badge.svg)](https://github.com/jxburros/GWatch/actions/workflows/nightly.yml)
 
 GWatch watches your home or small-office network and tells you, calmly, when
 something is wrong. It knows which device depends on which, so when the router
