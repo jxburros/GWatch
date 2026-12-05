@@ -12,8 +12,8 @@ release is published as `v<VERSION>` by the Release workflow, dispatched from
 
 ## 0.8.13 (not yet released)
 
-GWatch only; gwatch-agent stays at 0.8.8. No change to the program: this
-release changes how GWatch is tested before it reaches you.
+GWatch 0.8.13 and gwatch-agent 0.8.9 ship together. No change to either
+program: this release changes how they are tested before they reach you.
 
 ### Development
 
