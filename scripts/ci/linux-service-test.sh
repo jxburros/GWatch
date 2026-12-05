@@ -182,8 +182,12 @@ binary)
 	# gwatch install refuses a directory anyone but root can write to.
 	sudo chown root:root /usr/local /usr/local/bin
 	sudo chmod go-w /usr/local /usr/local/bin
-	sudo "$bin" install --listen "${url#http://}"
+	# --no-start must install and enable the unit but leave it stopped.
+	sudo "$bin" install --listen "${url#http://}" --no-start
+	if systemctl is-active --quiet "$unit"; then fail "gwatch install --no-start started the service"; fi
+	sudo systemctl start "$unit"
 	check_service
+	sudo journalctl -u "$unit" --no-pager | grep -q 'starting' || fail "the journal has no 'starting' line from GWatch"
 	exercise
 	control "$bin"
 	# Self-update to a locally signed build is not exercised here. The

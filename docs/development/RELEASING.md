@@ -185,10 +185,10 @@ What can be tested without a service manager is: the unit, property list and
 init scripts it writes, and the sequence of `systemctl`, `rc-service` and
 `launchctl` commands it runs, are covered by `go test ./internal/svc` on
 every platform; the Windows state mapping and registration settings by the
-same tests on the Windows CI job. On top of that the `linux-service` CI job
+same tests on the Windows CI job. On top of that the nightly `linux-service` job
 (`scripts/ci/linux-service-test.sh binary`) installs the server on a real
 systemd runner, runs `gwatch status`, `stop`, `start` and `restart`, and
-uninstalls it, and the agent-packaging jobs install the packaged agent unit.
+uninstalls it, and the release's agent-packaging job installs the packaged agent unit.
 
 Nothing in CI talks to the Windows Service Control Manager or to launchd, so
 before a release that changes `internal/svc`, or a release of either program
@@ -326,7 +326,7 @@ The `Authenticode configuration` step of each Windows job reads the variables be
 - **All set:** the files above are signed and verified, and the job summary names the
   signer of each. A signing or verification failure fails the release.
 
-CI's Windows job runs `scripts/ci/authenticode-dry-run.ps1`, with no secrets: it takes the
+The nightly `authenticode` job runs `scripts/ci/authenticode-dry-run.ps1`, with no secrets: it takes the
 configuration step through all three cases, then runs the signed path end to end with a
 throwaway self-signed certificate — both executables, both setup programs (checking that
 Inno really called the signer for the uninstaller), and the same verification the release
@@ -666,9 +666,9 @@ and says so.
 
 ## Protected publishing
 
-Signing jobs require the `release` GitHub Environment, disable build-cache restores and use actions pinned to commits. Restrict that environment's deployment branches to `main` and do not add required reviewers or a wait timer — the branch restriction and environment-scoped secret are the protection, and a review gate only stalls the release: releases are dispatched from `main`, so a `v*`/`agent-v*` tag restriction alone would refuse every release job. Move `GWATCH_SIGNING_KEY` from repository secrets into this environment and remove the repository copy; an environment declaration alone cannot protect a remaining repository secret. GitHub never reveals an existing secret. If the offline seed is unavailable, the main-only `Migrate release signing secret` workflow seals it directly to the release Environment public key, producing only a ciphertext envelope. Apply that JSON through the Environment secrets API, confirm the destination exists, then delete the repository secret. Verify the destination public key and key id against the API before dispatching. Optional Homebrew/winget tokens are available only to their publishing steps, and checkouts do not persist credentials. Container publication waits for the signed release. Weekly CI includes vulnerability scans.
+Signing jobs require the `release` GitHub Environment, disable build-cache restores and use actions pinned to commits. Restrict that environment's deployment branches to `main` and do not add required reviewers or a wait timer — the branch restriction and environment-scoped secret are the protection, and a review gate only stalls the release: releases are dispatched from `main`, so a `v*`/`agent-v*` tag restriction alone would refuse every release job. Move `GWATCH_SIGNING_KEY` from repository secrets into this environment and remove the repository copy; an environment declaration alone cannot protect a remaining repository secret. GitHub never reveals an existing secret. If the offline seed is unavailable, the main-only `Migrate release signing secret` workflow seals it directly to the release Environment public key, producing only a ciphertext envelope. Apply that JSON through the Environment secrets API, confirm the destination exists, then delete the repository secret. Verify the destination public key and key id against the API before dispatching. Optional Homebrew/winget tokens are available only to their publishing steps, and checkouts do not persist credentials. Container publication waits for the signed release. Every release, dry runs included, runs `govulncheck` against that day's vulnerability database.
 
-The Linux job runs staticcheck, all root race tests, real-server browser tests and shell installer lint. `make ci` is the local subset; use `make test-postgres`, `make test-mysql` and the alternative SQLite build/test targets for backend coverage. Installers are published with their respective core/agent releases.
+The pull-request Linux job runs staticcheck, all root race tests and shell installer lint; the real-server browser tests run nightly ([`DEVELOPMENT.md`](DEVELOPMENT.md#continuous-integration)). `make ci` is the local subset; use `make test-postgres`, `make test-mysql` and the alternative SQLite build/test targets for backend coverage. Installers are published with their respective core/agent releases.
 
 
 ### Protected signing-key migration

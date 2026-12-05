@@ -10,6 +10,27 @@ release is published as `v<VERSION>` by the Release workflow, dispatched from
 `main`. It refuses to publish a tag that disagrees with the file — see
 [`docs/development/RELEASING.md`](docs/development/RELEASING.md).
 
+## 0.8.13 (not yet released)
+
+GWatch 0.8.13 and gwatch-agent 0.8.9 ship together. No change to either
+program: this release changes how they are tested before they reach you.
+
+### Development
+
+- **Each check runs once, in one of three tiers.** Every pull request runs
+  lint, the Go suites on Linux (under the race detector) and Windows, the web
+  suites, the browser accessibility tests and the Windows installers. Each
+  night `main` has changed, a new nightly workflow runs macOS, PostgreSQL,
+  MySQL, the other SQLite drivers, the browser tests against a real server,
+  the systemd service lifecycle and the Authenticode dry run; it can also be
+  run by hand. A release runs `govulncheck`, the container image and the
+  server and agent packages, and is not built until the nightly checks have
+  passed on the commit being released. Before, a release re-ran everything CI
+  had already run, and a branch with a pull request ran it twice.
+- **A failed nightly run opens a GitHub issue** (or adds to the one already
+  open), and the issue is closed once a nightly run passes again.
+- The details are in `docs/development/DEVELOPMENT.md#continuous-integration`.
+
 ## 0.8.12 (not yet released)
 
 GWatch 0.8.12 and gwatch-agent 0.8.8 ship together. Nothing new to set up:
