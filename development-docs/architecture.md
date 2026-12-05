@@ -215,7 +215,7 @@ Custom script checks, triggers and actions with placeholders, inbound custom end
 
 - **Local development:** Go 1.26 (newest patch), `go run . run --data-dir ./data`; Node only for web tests.
 - **Build:** `CGO_ENABLED=0` static builds with `-X main.version` from `VERSION`; the Windows installers are built by Inno Setup on Windows.
-- **Test / validation:** see `developmentManifesto.md` §10 and `.github/workflows/ci.yml` (Windows, Linux, macOS, Docker, packaging and service-lifecycle jobs).
+- **Test / validation:** see `developmentManifesto.md` §10. CI is split into three tiers, each check running in one only: `.github/workflows/ci.yml` on every pull request (Linux and Windows), `nightly.yml` on nights `main` changed (macOS, other databases, real-server browser tests, service lifecycle, Authenticode dry run) and the release tier in `release.yml` (govulncheck, Docker, packaging), which also refuses to build a commit the nightly tier has not passed.
 - **Release:** `release.json` is the manifest; `.release/config.json` maps each app to the paths that require a version bump. The Release workflow is dispatched by hand from `main` (dry run first), builds, signs and publishes only apps ahead of their published version. Tags: `v<VERSION>` (gwatch), `agent-v<version>`, `mcp/v<version>`.
 - **Runtime:** a Windows service, a systemd unit (OpenRC/SysV fallbacks), a launchd daemon, or a container.
 

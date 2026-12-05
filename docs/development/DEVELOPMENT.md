@@ -59,37 +59,72 @@ old sleep-based one over when it is next touched or turns out to be flaky.
 
 By default every test runs on SQLite. The store, backup, API, engine and hostmon suites
 also run against a PostgreSQL or MySQL server when `GWATCH_TEST_DB` and a DSN are set —
-see [`DATABASE.md`](../DATABASE.md#for-developers); CI does this on the Linux job with
-service containers.
+see [`DATABASE.md`](../DATABASE.md#for-developers); the nightly tier does this on its `databases` job
+with service containers ([below](#continuous-integration)).
 
 ## Continuous integration
 
-[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs on every push and pull
-request with the following jobs:
+The checks are split into three tiers, and each check runs in exactly one of them, on one
+platform or database. A test that runs on Linux and Windows, or on SQLite and PostgreSQL,
+is two checks; the same test on the same platform and database twice is not.
+
+| Tier | Workflow | When |
+|---|---|---|
+| Pull request | [`ci.yml`](../../.github/workflows/ci.yml) | every pull request into `main` (and by hand) |
+| Nightly | [`nightly.yml`](../../.github/workflows/nightly.yml) | 03:23 UTC each night, but only if `main` has changed since it was last tested; always when run by hand |
+| Release | [`release.yml`](../../.github/workflows/release.yml) | every Release run, dry runs included |
+
+The pull-request tier is what a change must pass to be merged; the slower platforms and
+databases follow that night. A release will not build until the nightly tier has passed on
+the commit being released (the `nightly-passed` job). If `main` changed today, run
+**Actions → Nightly → Run workflow** on `main` first, or re-run its failed jobs; a dry run
+only warns.
+
+### Pull request (`ci.yml`)
 
 | Job | Runner | What it does |
 |---|---|---|
-| `ci` ("Lint, build, test (Windows)") | `windows-latest` | gofmt, vet, `go mod tidy`/`verify`, build + full test suite, the mcp/ module, web-asset `node --check` plus the jsdom suite (`npm test`, `tests/web/`) and the web type check (`npm run typecheck`), PowerShell script parsing, compiles both Inno Setup installers, and dry-runs the release's Authenticode signing with a throwaway certificate ([below](RELEASING.md#authenticode-signing)) |
-| `linux` ("Test (Linux)") | `ubuntu-latest` | gofmt, vet, staticcheck, build, full test and race suites (root and mcp/), the migration/store/backup/api/engine/hostmon suites against PostgreSQL 16 and MySQL 8 service containers ([`DATABASE.md`](../DATABASE.md#for-developers)), `govulncheck` for both modules, and the browser accessibility suite (`npm run test:e2e` — Playwright drives Chromium through every route with an axe-core scan) |
+| `linux` ("Lint and test (Linux)") | `ubuntu-latest` | gofmt, vet, `go mod tidy`/`verify`, the full test suite under the race detector (root and mcp/), staticcheck, shellcheck and `scripts/test-installers.sh`, the release workflow's Authenticode step order, Markdown links, web-asset `node --check` plus the jsdom suite (`npm test`, `tests/web/`, including the mock API contract) and the web type check (`npm run typecheck`), the mock backend's check templates (`web/mock-templates.js`), and the browser accessibility suite (`npm run test:e2e` — Playwright drives Chromium through every route with an axe-core scan) |
+| `windows` ("Build and test (Windows)") | `windows-latest` | vet, build and the full test suite (root and mcp/), the `.syso` icon resources, PowerShell script parsing and the Inno Setup lint, and compiles both Inno Setup installers and the winget variant of the agent's setup program, so a change to `scripts/installer/*.iss` that breaks one fails a pull request rather than a release |
+| `mcp-tag` | `ubuntu-latest` | only on an `mcp/v*` tag: the tag matches `mcp/VERSION` ([below](#releases)) |
+
+### Nightly (`nightly.yml`)
+
+| Job | Runner | What it does |
+|---|---|---|
+| `changes` ("Has main changed?") | `ubuntu-latest` | `scripts/ci/nightly-status.sh ran`: skips the rest when a finished nightly run has already tested this commit |
 | `macos` ("Test (macOS)") | `macos-latest` | vet + test only — deliberately lean, but this is what actually compiles and exercises `internal/sysmetrics/collect_darwin.go` |
+| `databases` ("Store under other databases (Linux)") | `ubuntu-latest` | the migration/store/backup/api/engine/hostmon suites against PostgreSQL 16 and MySQL 8 service containers ([`DATABASE.md`](../DATABASE.md#for-developers)), and the store/api/engine/backup suites under the ncruces and cgo SQLite drivers |
+| `browser-real-server` ("Browser tests against a real server") | `ubuntu-latest` | `tests/e2e/real-server.spec.mjs` against a real GWatch (`GWATCH_REAL=1`), keeping the traces when it fails |
+| `linux-service` ("Service lifecycle (Linux)") | `ubuntu-latest` | `scripts/ci/linux-service-test.sh binary`: `gwatch install --no-start` leaves the service stopped; then asserts the unit runs as `gwatch` with `/var/lib/gwatch` and only `CAP_NET_RAW`, passes `systemd-analyze verify` and scores at most 4.5 in `systemd-analyze security`, answers `/api/health`, logs its start to the journal, takes a first administrator, a sign-in and a ping check with a result, and leaves nothing behind after `gwatch uninstall --purge --yes` |
+| `authenticode` ("Authenticode dry run (Windows)") | `windows-latest` | dry-runs the release's Authenticode signing with a throwaway certificate ([below](RELEASING.md#authenticode-signing)) |
+| `report` ("Report to GitHub Issues") | `ubuntu-latest` | `scripts/ci/nightly-report.sh`, on `main` only: a failed job opens an issue labelled `nightly-failure`, or comments on the one already open, naming the failed jobs, the commit and the run; a run in which every job passed closes it |
+
+To run the nightly tier at any time, open **Actions → Nightly → Run workflow** and pick the
+branch (normally `main`). A run by hand always tests, whether or not the commit has been
+tested before, and only a run on `main` reports to GitHub Issues.
+
+### Release (`release.yml`)
+
+| Job | Runner | What it does |
+|---|---|---|
+| `nightly-passed` | `ubuntu-latest` | `scripts/ci/nightly-status.sh passed`: a nightly run tested the commit being released and every job passed |
+| `govulncheck` | `ubuntu-latest` | `govulncheck` for both modules, against the vulnerability database as it is on the day of the release |
 | `docker` ("Container image") | `ubuntu-latest` | builds the `Dockerfile` for `linux/amd64` and `linux/arm/v7`, checks `gwatch version` inside it, then starts the container and waits for `/api/health` to answer 200 |
 | `server-packaging` ("Server packages") | `ubuntu-latest` | builds the server's `.deb`/`.rpm` for all three architectures and checks the `.deb`'s contents, then `scripts/ci/linux-service-test.sh package`: install, the same service assertions as `linux-service` (exposure at most 2.0), refuse to self-update or register a second service, upgrade to a newer `.deb` with the data intact, remove (data kept) and purge (nothing left) — see ["The server packages"](RELEASING.md#the-server-packages) |
-| `linux-service` ("Service lifecycle (Linux)") | `ubuntu-latest` | `scripts/ci/linux-service-test.sh binary`: `gwatch install`, then asserts the unit runs as `gwatch` with `/var/lib/gwatch` and only `CAP_NET_RAW`, passes `systemd-analyze verify` and scores at most 4.5 in `systemd-analyze security`, answers `/api/health`, takes a first administrator, a sign-in and a ping check with a result, and leaves nothing behind after `gwatch uninstall --purge --yes` |
 | `agent-packaging` ("Agent packages") | `ubuntu-latest` | builds the agent's `.deb`/`.rpm` for all three architectures, installs the `.deb` on the runner's systemd and takes it through install → refuse to self-update → configure → run → purge, renders the Homebrew formula (`ruby -c`) and the winget manifests (validated against winget's 1.6.0 schemas), builds the agent image and has it read the runner through a mounted host root, and checks no package output is named like a self-update asset — see ["The agent packages"](RELEASING.md#the-agent-packages) |
 
-Windows builds the Inno Setup installers and validates PowerShell scripts. Linux tests
-the installed systemd service and journal output; Linux and macOS both exercise their
-native collectors.
+A dry run of the Release workflow runs this tier without publishing anything, so it is also
+the way to check a packaging change before a release.
 
-The `ci` job also compiles the winget variant of the agent setup program, so a change to
-`scripts/installer/gwatch-agent.iss` that breaks it fails a pull request rather than a tag.
+### Releases
 
 Releases are no longer started by pushing a `v*` or `agent-v*` tag. They are built by
 [`.github/workflows/release.yml`](../../.github/workflows/release.yml), dispatched by hand
 from `main` (**Actions → Release → Run workflow**, a dry run first — see the
 [README](RELEASING.md#the-release-manifest-and-the-release-workflow) and
-[`.release/README.md`](../../.release/README.md)). It re-runs the `ci`, `linux` and `macos`
-jobs above, then builds, signs and publishes each app that `release.json` puts ahead of
+[`.release/README.md`](../../.release/README.md)). It runs the release tier above (after
+checking the nightly tier passed on the commit), then builds, signs and publishes each app that `release.json` puts ahead of
 its published version: `gwatch-build`/`gwatch-sign` for GWatch (the steps below), the
 `gwatch-agent-*` and agent packaging jobs for the agent
 (["The agent packages"](RELEASING.md#the-agent-packages)), and the container images only after the
