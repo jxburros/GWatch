@@ -38,11 +38,11 @@ func TestRestoreBackupWithPairedMachineNode(t *testing.T) {
 			}
 
 			var info model.BackupInfo
-			if code := call(t, ts, "POST", "/api/backups", map[string]any{"password": "pw", "includeHistory": true}, &info); code != http.StatusCreated {
+			if code := call(t, ts, "POST", "/api/backups", map[string]any{"password": "backup pw", "includeHistory": true}, &info); code != http.StatusCreated {
 				t.Fatalf("backup: %d", code)
 			}
 			var out map[string]any
-			if code := call(t, ts, "POST", "/api/backups/restore-existing", map[string]any{"fileName": info.FileName, "password": "pw", "includeHistory": true}, &out); code != http.StatusOK {
+			if code := call(t, ts, "POST", "/api/backups/restore-existing", map[string]any{"fileName": info.FileName, "password": "backup pw", "includeHistory": true}, &out); code != http.StatusOK {
 				t.Fatalf("restore onto the same server: %d %v", code, out)
 			}
 			wantMachineNode(t, srv, ending == "redeemed")
@@ -51,7 +51,7 @@ func TestRestoreBackupWithPairedMachineNode(t *testing.T) {
 			}
 
 			clean, cleanSrv := newTestServer(t)
-			status, res := postArchive(t, clean.URL+"/api/backups/restore", filepath.Join(srv.BackupDir, info.FileName), map[string]string{"password": "pw", "includeHistory": "true"})
+			status, res := postArchive(t, clean.URL+"/api/backups/restore", filepath.Join(srv.BackupDir, info.FileName), map[string]string{"password": "backup pw", "includeHistory": "true"})
 			if status != http.StatusOK {
 				t.Fatalf("restore onto a clean server: %d %v", status, res)
 			}

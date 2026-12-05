@@ -301,6 +301,18 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	if st.Backups.Password == passwordMask {
 		st.Backups.Password = current.Backups.Password
 	}
+	// A new backup password meets the same minimum an account's does: the
+	// archive holds every secret GWatch keeps, so its password is the only
+	// thing between a copied file and all of them (#208). One that is already
+	// stored is left alone, so an install with a short one can still save its
+	// settings; and this is not in validateSettings, which a restore also
+	// runs, because an old archive's settings must still restore.
+	if pw := st.Backups.Password; pw != "" && pw != current.Backups.Password {
+		if err := auth.ValidatePassword(pw); err != nil {
+			writeError(w, http.StatusBadRequest, "backup password: "+err.Error())
+			return
+		}
+	}
 	if err := s.validateSettings(&st, current, func() (int, error) { return s.Store.CountAdmins(r.Context()) }); err != nil {
 		var bad settingsError
 		if errors.As(err, &bad) {
@@ -640,6 +652,10 @@ func (s *Server) handleCreateBackup(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.TrimSpace(body.Password) == "" {
 		writeError(w, http.StatusBadRequest, "a password is required; backups are always encrypted")
+		return
+	}
+	if err := auth.ValidatePassword(body.Password); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	info, err := s.Engine.RunBackup(r.Context(), s.BackupDir, body.Password, body.IncludeHistory, 0, "Backup")

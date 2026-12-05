@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,14 +19,15 @@ import (
 
 // creds describes how one request identifies itself.
 type creds struct {
-	Cookie   string // session cookie value
-	APIKey   string // sent as Authorization: Bearer
-	Basic    string // legacy access password
-	Remote   string // override the client address (e.g. a LAN client)
-	Origin   string // send an Origin header, as a browser would
-	KeyInHdr bool   // send the key in X-API-Key instead of Authorization
-	Proxied  string // send X-Forwarded-For, as a reverse proxy would
-	Host     string // override the Host header (e.g. a rebound attacker domain)
+	Cookie   string            // session cookie value
+	APIKey   string            // sent as Authorization: Bearer
+	Basic    string            // legacy access password
+	Remote   string            // override the client address (e.g. a LAN client)
+	Origin   string            // send an Origin header, as a browser would
+	KeyInHdr bool              // send the key in X-API-Key instead of Authorization
+	Proxied  string            // send X-Forwarded-For, as a reverse proxy would
+	Host     string            // override the Host header (e.g. a rebound attacker domain)
+	Headers  map[string]string // any further request headers
 }
 
 // as performs a request with the given credentials and returns status, body
@@ -69,6 +71,9 @@ func as(t *testing.T, ts *httptest.Server, c creds, method, path string, body an
 	}
 	if c.Host != "" {
 		req.Host = c.Host
+	}
+	for k, v := range c.Headers {
+		req.Header.Set(k, v)
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -998,5 +1003,58 @@ func TestLegacyAccessPasswordStillAuthenticates(t *testing.T) {
 	}
 	if code, _, _ := as(t, ts, creds{Remote: remote, Basic: "letmein"}, "GET", "/api/nodes", nil, nil); code != 200 {
 		t.Fatal("the access password should keep working for existing scripts")
+	}
+}
+
+// Sign-in history is an administrator's to read, and a failed sign-in never
+// records a name nobody has: a password typed into the name field must not
+// end up where a viewer or an integration's key can read it (#299).
+func TestSignInHistoryIsForAdministratorsOnly(t *testing.T) {
+	ts, srv := newTestServer(t)
+	allowTestRemote(srv)
+	admin := bootstrapAdmin(t, ts, "pat", "correct horse battery")
+	as(t, ts, creds{Cookie: admin}, "POST", "/api/users", map[string]any{"username": "vic", "password": "viewer password 1", "role": "viewer"}, nil)
+	viewer := login(t, ts, "vic", "viewer password 1")
+	key := mintKey(t, ts, admin, "Dashboard", "read")
+
+	for _, body := range []map[string]any{
+		{"username": "hunter2-my-password", "password": "x"},
+		{"username": "pat", "password": "not the password"},
+	} {
+		if code, _, _ := as(t, ts, creds{}, "POST", "/api/auth/login", body, nil); code != http.StatusUnauthorized {
+			t.Fatalf("a wrong sign-in answered %d", code)
+		}
+	}
+
+	var events []model.Event
+	as(t, ts, creds{Cookie: admin}, "GET", "/api/events?type=auth&limit=500", nil, &events)
+	var failures []string
+	for _, e := range events {
+		if strings.Contains(e.Title+e.Detail, "hunter2") {
+			t.Errorf("the timeline recorded a name no account has: %q / %q", e.Title, e.Detail)
+		}
+		if e.Title == "Sign-in failed" {
+			failures = append(failures, e.Detail)
+		}
+	}
+	if len(failures) != 2 || !slices.Contains(failures, `Wrong password for "pat".`) || !slices.Contains(failures, "Wrong password for an unknown user name.") {
+		t.Errorf("failed sign-ins recorded as %q", failures)
+	}
+
+	for who, c := range map[string]creds{"a viewer": {Cookie: viewer}, "a read key": {APIKey: key}} {
+		for _, path := range []string{"/api/events?limit=500", "/api/events?type=auth", "/api/events?q=sign"} {
+			var got []model.Event
+			if code, _, _ := as(t, ts, c, "GET", path, nil, &got); code != http.StatusOK {
+				t.Fatalf("%s reading %s answered %d", who, path, code)
+			}
+			for _, e := range got {
+				if e.Type == model.EventAuth {
+					t.Errorf("%s was shown a sign-in event at %s: %q", who, path, e.Title)
+				}
+			}
+		}
+		if _, csv, _ := as(t, ts, c, "GET", "/api/export/events.csv", nil, nil); strings.Contains(csv, "Signed in") || strings.Contains(csv, "Sign-in failed") {
+			t.Errorf("%s's CSV export holds sign-in history", who)
+		}
 	}
 }

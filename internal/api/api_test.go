@@ -294,7 +294,22 @@ func TestSettingsDashboardsMaintenanceBackups(t *testing.T) {
 		t.Fatalf("expected password required, got %d", code)
 	}
 	var info model.BackupInfo
-	if code := call(t, ts, "POST", "/api/backups", map[string]any{"password": "pw", "includeHistory": true}, &info); code != 201 {
+	// A backup's password meets the minimum an account's does (#208), when a
+	// backup is made by hand and when the scheduled one's password is set.
+	if code := call(t, ts, "POST", "/api/backups", map[string]any{"password": "short", "includeHistory": true}, nil); code != 400 {
+		t.Errorf("a five-character backup password should be refused, got %d", code)
+	}
+	var withBackups model.Settings
+	call(t, ts, "GET", "/api/settings", nil, &withBackups)
+	withBackups.Backups.Password = "short"
+	if code := call(t, ts, "PUT", "/api/settings", withBackups, nil); code != 400 {
+		t.Errorf("a five-character scheduled-backup password should be refused, got %d", code)
+	}
+	withBackups.Backups.Password = "long enough"
+	if code := call(t, ts, "PUT", "/api/settings", withBackups, nil); code != 200 {
+		t.Errorf("an eleven-character scheduled-backup password should be accepted, got %d", code)
+	}
+	if code := call(t, ts, "POST", "/api/backups", map[string]any{"password": "backup pw", "includeHistory": true}, &info); code != 201 {
 		t.Fatalf("backup: %d", code)
 	}
 	var listing struct {
@@ -333,7 +348,7 @@ func TestSettingsDashboardsMaintenanceBackups(t *testing.T) {
 	mp := multipart.NewWriter(&buf)
 	fw, _ := mp.CreateFormFile("file", info.FileName)
 	fw.Write(data)
-	mp.WriteField("password", "pw")
+	mp.WriteField("password", "backup pw")
 	mp.WriteField("includeHistory", "true")
 	mp.Close()
 	req, _ := http.NewRequest("POST", ts.URL+"/api/backups/restore", &buf)

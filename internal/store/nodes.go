@@ -822,9 +822,12 @@ type EventFilter struct {
 	NodeID   *int64
 	CheckID  *int64
 	Types    []model.EventType
-	Since    *time.Time
-	Until    *time.Time
-	Query    string // case-insensitive substring of title, detail, node or check name
+	// ExcludeTypes leaves these types out whatever else matches: how the API
+	// keeps sign-in history from anyone who is not an administrator.
+	ExcludeTypes []model.EventType
+	Since        *time.Time
+	Until        *time.Time
+	Query        string // case-insensitive substring of title, detail, node or check name
 }
 
 // ListEvents returns timeline entries newest first.
@@ -849,6 +852,12 @@ func (s *Store) ListEvents(ctx context.Context, f EventFilter) ([]model.Event, e
 	if len(f.Types) > 0 {
 		where = append(where, "type IN ("+placeholders(len(f.Types))+")")
 		for _, t := range f.Types {
+			args = append(args, string(t))
+		}
+	}
+	if len(f.ExcludeTypes) > 0 {
+		where = append(where, "type NOT IN ("+placeholders(len(f.ExcludeTypes))+")")
+		for _, t := range f.ExcludeTypes {
 			args = append(args, string(t))
 		}
 	}

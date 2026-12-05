@@ -1077,6 +1077,12 @@ func (s *Server) handleExportLogs(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) eventFilterFromQuery(r *http.Request, def int) store.EventFilter {
 	f := store.EventFilter{Limit: queryInt(r, "limit", def), BeforeID: int64(queryInt(r, "before", 0)), NodeID: queryInt64Ptr(r, "nodeId"), CheckID: queryInt64Ptr(r, "checkId"), Query: strings.TrimSpace(r.URL.Query().Get("q"))}
+	// Sign-in history (who signed in, from where, and every failed attempt) is
+	// for administrators. Viewers and API keys read the rest of the timeline
+	// without it, in the list and in the CSV export alike (#299).
+	if !auth.FromContext(r.Context()).IsAdmin() {
+		f.ExcludeTypes = []model.EventType{model.EventAuth}
+	}
 	counterparts := map[model.EventType]model.EventType{
 		model.EventWarning:          model.EventWarningCleared,
 		model.EventCertWarning:      model.EventCertWarningCleared,

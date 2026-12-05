@@ -71,6 +71,11 @@ func TestValidate(t *testing.T) {
 		{Type: model.ActionScript, Interpreter: "perl", Code: "x"},
 		{Type: model.ActionRunNode},
 		{Type: model.ActionHTTP, URL: "http://x", TimeoutSeconds: 100000},
+		// Where an action runs is not for the sender of a request to choose (#204).
+		{Type: model.ActionGit, Repo: "/srv/{{query.repo}}", GitArgs: "pull"},
+		{Type: model.ActionGit, Repo: "{{ body }}", GitArgs: "pull"},
+		{Type: model.ActionScript, Code: "echo hi", WorkDir: "{{query.dir}}"},
+		{Type: model.ActionScript, Code: "echo hi", WorkDir: "/tmp/{{message}}"},
 	}
 	for i, a := range bad {
 		if err := Validate(a); err == nil {
@@ -82,6 +87,8 @@ func TestValidate(t *testing.T) {
 		{Type: model.ActionHTTP, URL: "https://example.com/{{node.name}}"},
 		{Type: model.ActionGit, Repo: ".", GitArgs: "status"},
 		{Type: model.ActionScript, Code: "echo hi"},
+		{Type: model.ActionScript, Code: "echo hi", WorkDir: "/srv/{{node.name}}"},
+		{Type: model.ActionGit, Repo: "/srv/{{node.name}}", GitArgs: "status"},
 		{Type: model.ActionScript, Interpreter: "custom", Command: "cat", Code: "hi"},
 		{Type: model.ActionRunNode, NodeID: &id},
 	}
@@ -391,5 +398,29 @@ func TestFindInterpreterSkipsStoreAlias(t *testing.T) {
 	}
 	if c := pythonCmds("windows"); c[0][0] != "py" {
 		t.Errorf("windows tries %v first, want the py launcher", c[0])
+	}
+}
+
+// Every call used to build a transport of its own and leave it, with its idle
+// connection, behind (#300). There are two, shared: one that verifies
+// certificates and one that does not.
+func TestHTTPClientsShareTheirTransports(t *testing.T) {
+	r := &Runner{}
+	verified := r.client(model.Action{}).Transport
+	if verified != r.client(model.Action{}).Transport {
+		t.Error("two calls built two transports")
+	}
+	insecure := r.client(model.Action{IgnoreTLSErrors: true}).Transport
+	if insecure != r.client(model.Action{IgnoreTLSErrors: true}).Transport {
+		t.Error("two calls that ignore TLS errors built two transports")
+	}
+	if verified == insecure {
+		t.Fatal("verifying and non-verifying calls share one transport")
+	}
+	if verified.(*http.Transport).TLSClientConfig.InsecureSkipVerify || !insecure.(*http.Transport).TLSClientConfig.InsecureSkipVerify {
+		t.Error("the transports have their certificate checking the wrong way round")
+	}
+	if verified.(*http.Transport).IdleConnTimeout <= 0 {
+		t.Error("idle connections are kept for ever")
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -260,6 +261,18 @@ func (s *Server) handleWallboardView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	anonymous := !auth.FromContext(ctx).Authenticated()
+	// Out here the token is the only credential, so a caller without a working
+	// one is charged to the per-IP failure budget, as on /hook/: the token is
+	// too long to guess, and this keeps it from being tried for free (#250).
+	// A display with the right token is handed its attempt back below.
+	ip := s.clientIP(r)
+	if anonymous {
+		if allowed, wait := s.failLimiter.Allow(limiterKey(limiterWallboard, ip)); !allowed {
+			w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds()+0.999)))
+			writeError(w, http.StatusTooManyRequests, "too many failed attempts; try again shortly")
+			return
+		}
+	}
 	board, err := s.Store.GetWallboard(ctx, id)
 	if err != nil {
 		if anonymous && errors.Is(err, store.ErrNotFound) {
@@ -272,13 +285,19 @@ func (s *Server) handleWallboardView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if anonymous {
-		token := r.URL.Query().Get("token")
+		token := r.Header.Get("X-GWatch-Token")
+		if token == "" {
+			token = r.URL.Query().Get("token")
+		}
 		if !board.Share.Enabled || board.Share.Token == "" || subtle.ConstantTimeCompare([]byte(token), []byte(board.Share.Token)) != 1 {
 			// Whether the board exists, is not shared, or was asked for with
 			// the wrong token are all the same answer out here.
 			writeError(w, http.StatusUnauthorized, "this wallboard is not available at this address")
 			return
 		}
+	}
+	if anonymous {
+		s.failLimiter.Refund(limiterKey(limiterWallboard, ip))
 	}
 	// The token names the board; it is never echoed back to the display, which
 	// has no use for it beyond the address it was opened with.
