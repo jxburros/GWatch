@@ -10,6 +10,69 @@ release is published as `v<VERSION>` by the Release workflow, dispatched from
 `main`. It refuses to publish a tag that disagrees with the file — see
 [`docs/development/RELEASING.md`](docs/development/RELEASING.md).
 
+## 0.8.14 (not yet released)
+
+GWatch 0.8.14 and gwatch-agent 0.8.10 ship together. A round of security
+fixes and small corrections from the October and November reviews.
+
+### Security
+
+- **An agent set up with a token and `--insecure` now remembers the server's
+  certificate** (#295). An agent paired with a code and `--insecure` has always
+  trusted the certificate it met first and refused a different one afterwards.
+  One set up with `--token` instead accepted any certificate on every
+  connection, so anything in the path could read its token. It now holds the
+  server to the key it showed first, and writes that key to `agent.json`
+  (`certPin`) once GWatch has accepted a reading. If you replace the server's
+  certificate on purpose, remove `certPin` from `agent.json`, set `insecure`
+  to `true` and restart the agent.
+- **Sign-in history is shown to administrators only** (#299). Sign-ins, failed
+  sign-ins and account, key and token changes were in the timeline that viewer
+  accounts and read-only API keys can read. They are now left out for anyone
+  who is not an administrator, in the timeline and in the CSV export. A failed
+  sign-in also no longer records the name that was typed unless an account has
+  that name: people type their password into the name field by mistake.
+- **Whoever calls a custom endpoint cannot choose where its action runs**
+  (#204). A script's working directory and a git action's repository accepted
+  `{{body}}`, `{{message}}` and `{{query.*}}`, whose values the sender chooses.
+  Those placeholders are now refused in the two fields; an action already saved
+  with one fails with a message saying so instead of running. Placeholders
+  GWatch fills in itself, such as `{{node.name}}`, still work there.
+- **A backup's password must be at least 8 characters** (#208), as an
+  account's must. The archive holds everything GWatch keeps secret, so its
+  password is the only thing protecting a copied file. A shorter password you
+  already use for scheduled backups keeps working, and every existing archive
+  restores with the password it was made with.
+- **Guesses at a projected wallboard's address are limited** (#250): after 10
+  wrong tokens in a minute from one address, GWatch answers "try again
+  shortly". A display with the right address is never counted. The token can
+  also be sent in an `X-GWatch-Token` header.
+- **Building from source uses a patched Go** (#201). `go.mod` now names Go
+  1.26.11, so a machine with an older Go no longer builds with 1.26.0 and the
+  standard-library vulnerabilities fixed since. Released binaries and the
+  container image were already built with a current Go.
+
+### Fixed
+
+- **Opening a wallboard link changed your theme** (#302). A projected board
+  takes its look from its address; previewing one in the browser you use for
+  GWatch left that look behind as GWatch's own. It no longer does.
+- **A build from source offered to replace itself** (#217). The first screen of
+  a development build was "GWatch x is available". The header badge and the
+  prompt now leave a development build alone; **Settings › Updates** still
+  shows the latest release.
+- **The blank chart and the list beside it disagreed** (#216). One said to tick
+  metrics, the other that GWatch picks the checks. Both are true, and the blank
+  chart now says so.
+- **Webhooks and notifications reuse their connections** (#300). Each call
+  opened a connection of its own and left it idle until the far end closed it.
+
+### Documentation
+
+- `docs/API.md` covers the timeline's administrator-only events, the wallboard
+  token header and limit, the backup password minimum and the two directory
+  fields; `docs/HARDWARE.md` the agent's certificate pin.
+
 ## 0.8.13 (not yet released)
 
 GWatch 0.8.13 and gwatch-agent 0.8.9 ship together. No change to either
