@@ -10,6 +10,19 @@ release is published as `v<VERSION>` by the Release workflow, dispatched from
 `main`. It refuses to publish a tag that disagrees with the file — see
 [`docs/development/RELEASING.md`](docs/development/RELEASING.md).
 
+## 0.8.14 (not yet released)
+
+GWatch only; gwatch-agent is unchanged. No change to the program: this
+release brings the browser tests back to life on GitHub's current runners.
+
+### Development
+
+- **Playwright 1.65.2** for the browser and accessibility tests (was 1.56.1).
+  GitHub's `ubuntu-latest` runner moved to Ubuntu 26.04, where Playwright 1.56
+  refused to install Chromium, so the browser tests had failed on every CI run
+  of `main` since mid-November. axe-core stays at 4.13.0, so the accessibility
+  rules are unchanged.
+
 ## 0.8.12 (not yet released)
 
 GWatch 0.8.12 and gwatch-agent 0.8.8 ship together. Nothing new to set up:
