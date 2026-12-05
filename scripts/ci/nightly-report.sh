@@ -25,7 +25,11 @@ skipped=$(printf '%s' "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "
 open=$(gh api "repos/$repo/issues?labels=$label&state=open&per_page=1" --jq '.[0].number // empty')
 
 if [ -n "$failed" ]; then
+	# The backticks are Markdown code spans in the issue, not command
+	# substitutions, so the single quotes are meant (SC2016).
+	# shellcheck disable=SC2016
 	list=$(printf '%s\n' "$failed" | sed 's/^/- `/; s/$/`/')
+	# shellcheck disable=SC2016
 	body=$(printf 'The nightly checks failed on `main` at %s.\n\nFailed jobs:\n%s\n\nRun: %s\n\nRe-run the failed jobs from the run once fixed, or run **Actions → Nightly → Run workflow** on `main`. A release will not build until a nightly run passes on the commit it releases. This issue closes itself when a nightly run passes.' \
 		"$GITHUB_SHA" "$list" "$run_url")
 	if [ -n "$open" ]; then
