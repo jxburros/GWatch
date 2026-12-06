@@ -66,6 +66,12 @@ fixes and small corrections from the October and November reviews.
   chart now says so.
 - **Webhooks and notifications reuse their connections** (#300). Each call
   opened a connection of its own and left it idle until the far end closed it.
+- **A failed notification channel said it was waiting before it was** (#321).
+  When an "also notify" channel failed, the timeline entry saying GWatch would
+  keep trying was written before the alert was put in the outbox, and it said
+  so even if the alert could not be queued. The alert is now queued first, as
+  a failed e-mail already was, and the entry says it is waiting only when it
+  is. On a slower database the nightly checks caught the gap.
 
 ### Documentation
 

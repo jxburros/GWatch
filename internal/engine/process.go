@@ -873,11 +873,11 @@ func (e *Engine) channelOrQueue(ch model.AlertChannel, m mailTask, instance, lab
 		}
 		return notSent
 	}
-	res := e.deliverChannel(ch, m, instance, label)
+	res, queued := e.deliverChannel(ch, m, instance, label, raised)
 	if res.OK {
 		return sentNow
 	}
-	if ch.ID != "" && e.outboxAlert(m, target, raised, res.Error, res.RetryAfter) {
+	if queued {
 		return sentLater
 	}
 	return notSent
@@ -962,8 +962,11 @@ func alertVars(m mailTask, instance, channel string) actions.Vars {
 
 // deliverChannel runs one "also notify" channel for an alert, through the
 // same slots as alert e-mails and with the same single retry, and records the
-// outcome in the timeline. It reports whether the channel took the alert.
-func (e *Engine) deliverChannel(ch model.AlertChannel, m mailTask, instance, label string) model.ActionResult {
+// outcome in the timeline. It reports whether the channel took the alert and,
+// when it did not, whether the alert is now waiting in the outbox. The alert
+// is queued before the failure is recorded, as for e-mail, so the timeline
+// never says it is waiting before it is.
+func (e *Engine) deliverChannel(ch model.AlertChannel, m mailTask, instance, label string, raised time.Time) (model.ActionResult, bool) {
 	name := ch.Name
 	if strings.TrimSpace(name) == "" {
 		name = string(ch.Action.Type)
@@ -998,14 +1001,16 @@ func (e *Engine) deliverChannel(ch model.AlertChannel, m mailTask, instance, lab
 	if len(about) == 0 {
 		about = []mailTask{m}
 	}
+	queued := false
 	if !res.OK {
 		e.log.Errorf("send %s to channel %q (%s) for %s/%s: %s", m.kind, name, ch.Action.Type, m.node.Name, vars["alert.checks"], res.Error)
+		queued = ch.ID != "" && e.outboxAlert(m, channelTarget(ch.ID), raised, res.Error, res.RetryAfter)
 	}
 	for _, t := range about {
 		ev := model.Event{NodeID: ptrInt64(t.node.ID), CheckID: ptrInt64(t.check.ID), NodeName: t.node.Name, CheckName: t.check.Name}
 		if !res.OK {
 			detail := firstLine(res.Error)
-			if ch.ID != "" {
+			if queued {
 				detail += " " + queuedNote
 			}
 			ev.Type, ev.Title, ev.Detail = model.EventAlertFailed, fmt.Sprintf("%s to %s failed", label, name), detail
@@ -1014,7 +1019,7 @@ func (e *Engine) deliverChannel(ch model.AlertChannel, m mailTask, instance, lab
 		}
 		e.recordEvent(ev)
 	}
-	return res
+	return res, queued
 }
 
 // TestAlertChannel sends a sample alert through one "also notify" channel,
