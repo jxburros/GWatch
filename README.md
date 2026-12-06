@@ -15,7 +15,7 @@ and it is never exposed to the internet unless you arrange that yourself.
 
 ![The GWatch dashboard: health counters, what needs attention, and latency charts](marketing/beta/screens/dashboard-dark.png)
 
-> **GWatch is in beta (0.8.14).** It works and it looks after your data, but the
+> **GWatch is in beta (0.8.15).** It works and it looks after your data, but the
 > interface and the JSON API can still change between releases, and bugs are
 > likelier now than they will be at 1.0. [`CHANGELOG.md`](CHANGELOG.md) lists
 > what is in each version, and the [roadmap](development-docs/productRoadmap.md) what is known to be
@@ -213,6 +213,12 @@ an assistant *read* your monitoring (and change it only if you allow that); the
 set-up guide is in the app under **Settings › AI & MCP**.
 
 ## What's new
+
+**0.8.15** is a round of security fixes: sign-in history is shown to
+administrators only, an agent set up with a token and `--insecure` now pins the
+server's certificate, a backup's password must be at least 8 characters, and
+whoever calls a custom endpoint can no longer choose the directory its action
+runs in.
 
 **0.8.12** makes the alerts you already have more dependable: an alert that
 could not be sent (the outage took the internet connection with it) is kept

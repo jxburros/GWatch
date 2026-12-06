@@ -6,7 +6,9 @@ a change is in [`CONTRIBUTING.md`](../../CONTRIBUTING.md).
 
 ## Running from source
 
-You need Go 1.26. `go.mod` names 1.26.0 as the minimum, but build with the newest
+You need Go 1.26. `go.mod` names 1.26.0 as the minimum and, in its `toolchain`
+line, the patch release a machine with an older Go downloads instead of 1.26.0
+(raise that line when a newer 1.26 patch is out; `mcp/go.mod` has one too). Build with the newest
 1.26 patch release: it carries the standard library's security fixes, and it is what
 CI and the released binaries use. Node is needed only for the web tests.
 

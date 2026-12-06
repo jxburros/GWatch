@@ -683,6 +683,19 @@ func storeToken(path, token string) error {
 	return nil
 }
 
+// storePin records the server's certificate key in the file and turns insecure
+// off there, leaving everything else alone: what pairing with --insecure
+// writes, for an agent that was enrolled with a token instead (#295).
+func storePin(path, pin string) error {
+	doc, err := loadConfigDoc(path)
+	if err != nil {
+		return err
+	}
+	doc.set("certPin", pin)
+	doc.set("insecure", false)
+	return doc.save()
+}
+
 // ---- what older agents left behind ----
 
 // legacySettings is what pairing used to keep beside the token.

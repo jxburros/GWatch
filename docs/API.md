@@ -1127,7 +1127,7 @@ arrival time. See [`HARDWARE.md`](HARDWARE.md).
 
 ## Events / incidents
 
-- `GET /api/events?limit=100&before=ID&nodeId=&checkId=&type=&q=&since=&until=` → `[Event]` newest first. A `type` filter also includes its counterpart (down+recovered, warning+warning_cleared, cert_warning+cert_warning_cleared, silenced+unsilenced, maintenance_began+maintenance_ended, alert_sent+alert_failed, rule_fired+rule_cleared, collector_unreachable+collector_back) unless `exact=1`. `q` is a case-insensitive search over title, detail, node and check name; `since`/`until` accept RFC 3339, `2006-01-02T15:04` or `2006-01-02`.
+- `GET /api/events?limit=100&before=ID&nodeId=&checkId=&type=&q=&since=&until=` → `[Event]` newest first. Events of type `auth` (sign-ins, failed sign-ins, account, key and token changes) are returned to administrators only: a viewer or an API key gets the rest of the timeline without them, here and in `/api/export/events.csv`. A `type` filter also includes its counterpart (down+recovered, warning+warning_cleared, cert_warning+cert_warning_cleared, silenced+unsilenced, maintenance_began+maintenance_ended, alert_sent+alert_failed, rule_fired+rule_cleared, collector_unreachable+collector_back) unless `exact=1`. `q` is a case-insensitive search over title, detail, node and check name; `since`/`until` accept RFC 3339, `2006-01-02T15:04` or `2006-01-02`.
 - `POST /api/events/note` body `{ "nodeId": null|id, "text": "rebooted router" }` → Event (timeline annotation).
 
 Every `Event` carries an optional `actor` naming who caused it — `"local"`, `"password"`,
@@ -1255,7 +1255,8 @@ wallboard from across a room.
   Wallboard. Switching projection on mints the board's address; `rotate` replaces
   it; switching off clears it. Administrator only, and never through an API key.
 - `GET /api/wallboards/{id}/view?token=…` → the board and the data its panels
-  draw, in one document. This is what a display polls. It is built on the server
+  draw, in one document. The token may be sent in an `X-GWatch-Token` header
+  instead, which keeps it out of a proxy's access log. This is what a display polls. It is built on the server
   from the board's panels, and holds nothing they do not show:
   - `"wallboard"`: the Wallboard (share token redacted), `"generatedAt"`, `"serverNow"`.
   - `"summary"` (the overview's node counts): only with a `headline` or `counts`
@@ -1302,7 +1303,10 @@ is typed into a display that has no keyboard. It is worth one read-only board
 — exactly the data that board draws — and nothing else, it is shown only to an administrator (`share.token` comes back
 `{"enabled":true,"redacted":true}` for a viewer, and is never included in the
 view document), and switching projection off or rotating the token revokes it.
-Every change is written to the audit trail.
+Every change is written to the audit trail. A request without a working token
+counts against the caller's address as a wrong `/hook/` token does: after 10 in
+a minute the answer is `429` with `Retry-After`. A display with the right token
+is never counted.
 
 The display itself is pointed at `/wall?id=<id>&token=<token>`, a page of its
 own rather than the application: a screen with no keyboard must never be sent to
@@ -1365,7 +1369,7 @@ A placeholder value can be anything an HTTP caller or a monitored device sent, s
 | `node` | a JavaScript string literal |
 | `cmd` | a sanitized literal: `cmd.exe` re-parses its own expansions, so `& \| < > ^ % ! "` are dropped from the value and newlines become spaces |
 
-Unknown names become an empty literal. Elsewhere — URL, body, headers, git arguments, `repo`, `workDir` — placeholders expand to the plain value, because those are data rather than code; header values lose CR and LF, and git arguments are split **before** expansion so a value can never add an argument (a value that would turn a plain argument into an option is refused).
+Unknown names become an empty literal. Elsewhere — URL, body, headers, git arguments, `repo`, `workDir` — placeholders expand to the plain value, because those are data rather than code. `repo` and `workDir` decide where an action runs, so the placeholders whose value the sender of a request chooses (`{{body}}`, `{{message}}`, `{{query.*}}`) are refused in them with a 400, and an action saved with one before 0.8.15 fails with the same message instead of running. In the other fields header values lose CR and LF, and git arguments are split **before** expansion so a value can never add an argument (a value that would turn a plain argument into an option is refused).
 
 With `interpreter: "custom"` the language is whatever `command` runs, so GWatch has no quoting rule to apply: a `code` containing any `{{placeholder}}` is rejected with 400 unless `allowUntrustedInput` is `true`, which opts into raw expansion. Reading the `GWATCH_*` environment variables instead works in every interpreter and needs no acknowledgement.
 `ActionResult` is `{ ok, output, error, statusCode, startedAt, durationMs }`.
@@ -1597,7 +1601,7 @@ backups are always encrypted. The password is masked in `GET /api/settings` and
 stripped from `GET /api/export/config.json` like the SMTP password.
 
 - `GET /api/backups` → `{ "backups": [BackupInfo], "dir": "...", "status": BackupStatus, "nextScheduledAt": "RFC3339 or null" }`. `nextScheduledAt` is `null` when scheduled backups are disabled or not configured with a password.
-- `POST /api/backups` body `{ "password": "...", "includeHistory": true }` → BackupInfo. (Manual backups are never pruned.)
+- `POST /api/backups` body `{ "password": "...", "includeHistory": true }` → BackupInfo. The password must be at least 8 characters, as an account's must; so must a new `backups.password` in `PUT /api/settings`. A shorter one that is already stored keeps working, and any archive restores with the password it was made with. (Manual backups are never pruned.)
 - `GET /api/backups/{fileName}/download` → file (`application/octet-stream`).
 - `DELETE /api/backups/{fileName}` → `{ok:true}`.
 - `POST /api/backups/inspect` multipart form: `file`, `password`, `restoreAccounts` (as for a restore) → `Preview`, and nothing is changed. It is what the restore dialog shows before asking for confirmation:

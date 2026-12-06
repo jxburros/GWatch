@@ -7,6 +7,7 @@ import '../../../web/mock.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as chartsView from '../../../web/views/charts.js';
+import { NOTHING_TICKED } from '../../../web/chart-config.js';
 import { mountView, settle, waitFor } from '../view-harness.mjs';
 
 test('charts view opens on a blank chart, not on a saved one', async (t) => {
@@ -17,6 +18,11 @@ test('charts view opens on a blank chart, not on a saved one', async (t) => {
   assert.match(root.querySelector('.chart-card').textContent, /A blank chart/);
   assert.equal(root.querySelector('.chart-card canvas'), null, 'nothing is plotted');
   assert.equal(root.querySelectorAll('.metric-picker input:checked').length, 0, 'nothing is ticked');
+  // The blank chart and the picker beside it describe the same behaviour: with
+  // nothing ticked GWatch picks the checks, once a setting is changed (#216).
+  assert.equal(root.querySelector('.metric-picked').textContent, NOTHING_TICKED);
+  assert.match(NOTHING_TICKED, /GWatch picks the checks/);
+  assert.match(root.querySelector('.chart-card').textContent, /GWatch picks the checks/);
   await settle();
 });
 

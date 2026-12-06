@@ -128,6 +128,11 @@ func TestWallboardProjection(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("the board should open at its own address: %d %s", status, body)
 	}
+	// A display that can set a header keeps the token out of the address, and
+	// so out of a proxy's access log (#250).
+	if code, _, _ := as(t, ts, creds{Remote: "192.168.1.60:5000", Headers: map[string]string{"X-GWatch-Token": token}}, "GET", view, nil, nil); code != 200 {
+		t.Errorf("the token in X-GWatch-Token should open the board, got %d", code)
+	}
 	var doc struct {
 		Wallboard model.Wallboard `json:"wallboard"`
 	}
@@ -305,5 +310,42 @@ func TestSavingAProjectedBoardThroughAKeyKeepsTheTokenHidden(t *testing.T) {
 	_, body, _ = as(t, ts, creds{Cookie: admin}, "PUT", "/api/wallboards/"+itoa(b.ID), map[string]any{"name": "Hall"}, nil)
 	if !strings.Contains(body, shared.Share.Token) {
 		t.Fatalf("an administrator's save should still show the address: %s", body)
+	}
+}
+
+// Guesses at a projected board's token are charged to the caller's failure
+// budget, as wrong hook tokens are; a display with the right token is not
+// (#250).
+func TestWallboardTokenGuessesAreRateLimited(t *testing.T) {
+	ts, srv := newTestServer(t)
+	allowTestRemote(srv)
+	var b, shared model.Wallboard
+	call(t, ts, "POST", "/api/wallboards", map[string]any{"name": "Hall screen"}, &b)
+	call(t, ts, "POST", "/api/wallboards/"+itoa(b.ID)+"/share", map[string]any{"enabled": true}, &shared)
+	view := "/api/wallboards/" + itoa(b.ID) + "/view?token="
+
+	// A working display polls for ever without spending anything.
+	for i := 0; i < 3*failureLimit; i++ {
+		if status, _ := onTheNetwork(t, ts, view+shared.Share.Token); status != http.StatusOK {
+			t.Fatalf("poll %d with the right token answered %d", i, status)
+		}
+	}
+	limited := false
+	for i := 0; i < failureLimit+1; i++ {
+		status, _ := onTheNetwork(t, ts, view+"guess")
+		if status == http.StatusTooManyRequests {
+			limited = true
+			break
+		}
+		if status != http.StatusUnauthorized {
+			t.Fatalf("guess %d answered %d", i, status)
+		}
+	}
+	if !limited {
+		t.Fatalf("%d wrong tokens from one address were never refused", failureLimit+1)
+	}
+	// Someone signed in is not out here, and is not held up by it.
+	if code := call(t, ts, "GET", "/api/wallboards/"+itoa(b.ID)+"/view", nil, nil); code != http.StatusOK {
+		t.Errorf("the board's owner was refused with %d", code)
 	}
 }

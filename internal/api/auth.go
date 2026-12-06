@@ -88,12 +88,13 @@ func (s *Server) isLoopback(r *http.Request) bool { return isLoopbackRemote(s.re
 // this, one shared bucket let anyone holding any valid credential reset the
 // budget between guesses and brute-force the rest (#89).
 const (
-	limiterLogin    = "login"
-	limiterAPIKey   = "apikey"
-	limiterPassword = "password"
-	limiterHook     = "hook"
-	limiterPair     = "pair"
-	limiterIngest   = "ingest"
+	limiterLogin     = "login"
+	limiterAPIKey    = "apikey"
+	limiterPassword  = "password"
+	limiterHook      = "hook"
+	limiterWallboard = "wallboard"
+	limiterPair      = "pair"
+	limiterIngest    = "ingest"
 )
 
 // limiterKey namespaces a rate-limit bucket by credential kind and normalizes
@@ -709,7 +710,14 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		auth.SpendVerifyTime(body.Password, s.passwordAlgorithm())
 	}
 	if err != nil || verifyPassword(hash, body.Password) != nil {
-		s.auditAuthFailure(ctx, "Sign-in failed", fmt.Sprintf("Wrong user name or password for %q.", username), ip)
+		// The typed name is recorded only when it is an account's: people
+		// type their password into the name field by mistake, and that must
+		// not end up in the timeline (#299).
+		detail := "Wrong password for an unknown user name."
+		if err == nil {
+			detail = fmt.Sprintf("Wrong password for %q.", u.Username)
+		}
+		s.auditAuthFailure(ctx, "Sign-in failed", detail, ip)
 		// One message for both cases: a different answer for "no such user"
 		// would let anyone enumerate the account names.
 		writeError(w, http.StatusUnauthorized, "incorrect user name or password")

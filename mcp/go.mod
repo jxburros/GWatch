@@ -2,6 +2,8 @@ module github.com/jxburros/GWatch/mcp
 
 go 1.25.0
 
+toolchain go1.26.11
+
 require github.com/modelcontextprotocol/go-sdk v1.8.0
 
 require (

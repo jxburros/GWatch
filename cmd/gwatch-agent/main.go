@@ -27,8 +27,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -885,7 +883,8 @@ func (p *program) restartForUpdate() {
 // power cut during the outage does not throw them away either (spool.go).
 func (p *program) report(ctx context.Context) {
 	collector := newCollector(p.cfg)
-	client := newClient(p.cfg)
+	client, trust := newTrustingClient(p.cfg)
+	pinKept := trust == nil
 	rt := newRuntime(p.cfg)
 	queue := openReadingQueue(p.cfg, queueFile())
 	// Whatever is still held when the agent stops is on disk for the next run.
@@ -963,6 +962,9 @@ func (p *program) report(ctx context.Context) {
 					}
 					failures, backoff, nextAttempt = 0, 0, time.Time{}
 					rt.noteReport(nil, 0)
+					if !pinKept && sent > 0 {
+						pinKept = keepFirstUsePin(p.cfg, trust)
+					}
 				}
 			}
 		}
@@ -1179,8 +1181,7 @@ func pair(cfg *config) error {
 	}
 
 	if cfg.insecure && resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
-		sum := sha256.Sum256(resp.TLS.PeerCertificates[0].RawSubjectPublicKeyInfo)
-		cfg.certPin = hex.EncodeToString(sum[:])
+		cfg.certPin = spkiPin(*resp.TLS)
 		cfg.insecure = false
 	}
 	cfg.token = out.Token
@@ -1415,13 +1416,50 @@ func (p *program) metricsHandler() http.Handler {
 // ---- helpers ----
 
 func newClient(cfg config) *http.Client {
+	client, _ := newTrustingClient(cfg)
+	return client
+}
+
+// newTrustingClient is newClient, also returning the first-use trust the
+// client holds when --insecure is on and no key is pinned yet (nil otherwise),
+// so the caller can keep the key once the server has proved itself.
+func newTrustingClient(cfg config) (*http.Client, *firstUseTrust) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
+	var trust *firstUseTrust
 	if cfg.certPin != "" {
 		transport.TLSClientConfig = pinnedTLS(cfg.certPin)
 	} else if cfg.insecure {
-		transport.TLSClientConfig = insecureTLS()
+		trust = &firstUseTrust{}
+		transport.TLSClientConfig = trust.tlsConfig()
 	}
-	return &http.Client{Transport: transport, Timeout: requestTimeout}
+	return &http.Client{Transport: transport, Timeout: requestTimeout}, trust
+}
+
+// keepFirstUsePin writes the key the server showed on first contact to
+// agent.json and turns insecure off there, as pairing does, so that every
+// later run holds the server to that key instead of accepting any. It is
+// called once GWatch has accepted a request made with this agent's token: a
+// server that knows the token is the one this machine was enrolled with. It
+// reports whether there is nothing further to keep.
+func keepFirstUsePin(cfg config, trust *firstUseTrust) bool {
+	if trust == nil {
+		return true
+	}
+	pin := trust.seen()
+	if pin == "" {
+		return false // plain http://, or no connection yet
+	}
+	path := cfg.configPathOrDefault()
+	if _, err := os.Stat(path); err != nil {
+		log.Printf("--insecure: holding the server to the certificate key it showed first (%s) for this run; there is no settings file to keep it in, so pass --cert-pin %s to keep it", pin, pin)
+		return true
+	}
+	if err := storePin(path, pin); err != nil {
+		log.Printf("--insecure: could not save the server's certificate key to %s: %v", path, err)
+		return false
+	}
+	log.Printf("--insecure: the server's certificate key is now pinned in %s (certPin %s); a different key will be refused from here on", path, pin)
+	return true
 }
 
 // envBool reads an on/off environment variable. Anything unrecognised leaves

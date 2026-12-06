@@ -25,6 +25,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jxburros/GWatch/internal/model"
@@ -73,6 +74,33 @@ func Expand(s string, vars Vars) string {
 // hasPlaceholder reports whether s contains a {{placeholder}}.
 func hasPlaceholder(s string) bool {
 	return strings.Contains(s, "{{") && placeholder.MatchString(s)
+}
+
+// senderChosen reports the first placeholder in s whose value is whatever the
+// caller of a custom endpoint, or a watched device, chose to send: {{body}},
+// {{message}} and {{query.*}}. It returns "" when there is none.
+func senderChosen(s string) string {
+	if !strings.Contains(s, "{{") {
+		return ""
+	}
+	for _, m := range placeholder.FindAllStringSubmatch(s, -1) {
+		if name := m[1]; name == "body" || name == "message" || strings.HasPrefix(name, "query.") {
+			return "{{" + name + "}}"
+		}
+	}
+	return ""
+}
+
+// checkDirectory refuses a working directory or repository that is chosen by
+// whoever calls the action. Every other field is data handed to a program;
+// these two decide where it runs, and "wherever the sender says" is never
+// what the person who wrote the action meant (#204). Placeholders that GWatch
+// fills in itself ({{node.name}}, {{check.name}} …) are still expanded.
+func checkDirectory(what, dir string) error {
+	if p := senderChosen(dir); p != "" {
+		return fmt.Errorf("the %s cannot contain %s: its value is chosen by whoever sends the request, so they would choose where this runs", what, p)
+	}
+	return nil
 }
 
 // cmdUnsafe are the characters cmd.exe re-parses; they are dropped from values
@@ -179,12 +207,18 @@ func Validate(a model.Action) error {
 		if strings.TrimSpace(a.Repo) == "" {
 			return errors.New("a repository directory is required")
 		}
+		if err := checkDirectory("repository directory", a.Repo); err != nil {
+			return err
+		}
 		if strings.TrimSpace(a.GitArgs) == "" {
 			return errors.New("git arguments are required, e.g. pull --ff-only")
 		}
 	case model.ActionScript:
 		if strings.TrimSpace(a.Code) == "" {
 			return errors.New("the script code is empty")
+		}
+		if err := checkDirectory("working directory", a.WorkDir); err != nil {
+			return err
 		}
 		if a.Interpreter == "custom" && strings.TrimSpace(a.Command) == "" {
 			return errors.New("a command line is required for a custom interpreter")
@@ -349,15 +383,31 @@ func (r *Runner) client(a model.Action) *http.Client {
 	if r.HTTPClient != nil && !a.IgnoreTLSErrors {
 		return r.HTTPClient
 	}
-	tr := &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
-		DialContext:           selfconn.DialContext((&net.Dialer{Timeout: 15 * time.Second}).DialContext),
-		TLSHandshakeTimeout:   15 * time.Second,
-		ResponseHeaderTimeout: 60 * time.Second,
-		TLSClientConfig:       &tls.Config{InsecureSkipVerify: a.IgnoreTLSErrors}, //nolint:gosec // user opted in per action
+	if a.IgnoreTLSErrors {
+		return &http.Client{Transport: sharedTransports().insecure}
 	}
-	return &http.Client{Transport: tr}
+	return &http.Client{Transport: sharedTransports().verified}
 }
+
+// sharedTransports are the two transports every webhook and notification goes
+// through: one that verifies the server's certificate and one for actions
+// whose owner ticked "ignore TLS errors". They are built once. A transport
+// per call left its idle connection, and the goroutine reading it, behind
+// after every call until the far end hung up (#300).
+var sharedTransports = sync.OnceValue(func() struct{ verified, insecure *http.Transport } {
+	build := func(skipVerify bool) *http.Transport {
+		return &http.Transport{
+			Proxy:                 http.ProxyFromEnvironment,
+			DialContext:           selfconn.DialContext((&net.Dialer{Timeout: 15 * time.Second}).DialContext),
+			TLSHandshakeTimeout:   15 * time.Second,
+			ResponseHeaderTimeout: 60 * time.Second,
+			IdleConnTimeout:       90 * time.Second,
+			MaxIdleConnsPerHost:   2,
+			TLSClientConfig:       &tls.Config{InsecureSkipVerify: skipVerify}, //nolint:gosec // true only where the user opted in per action
+		}
+	}
+	return struct{ verified, insecure *http.Transport }{build(false), build(true)}
+})
 
 func (r *Runner) runHTTP(ctx context.Context, a model.Action, vars Vars, res model.ActionResult) model.ActionResult {
 	method := strings.ToUpper(strings.TrimSpace(Expand(a.Method, vars)))

@@ -1,7 +1,7 @@
 // GWatch web UI entry: hash router, shell (rail / topbar / header
 // indicators), theme + accent handling and live updates.
 
-import { api, onConnection, connection, subscribeUpdates, debounce, refreshMe, identityKnown, onIdentity, signOut, getAuthSetup, onAuthChallenge, onDenied } from './api.js';
+import { api, onConnection, connection, subscribeUpdates, debounce, refreshMe, identityKnown, onIdentity, signOut, getAuthSetup, onAuthChallenge, onDenied, updateWorthOffering } from './api.js';
 import { h, icon, clear, toast, closeMenus, replace, applyTheme, applyAccent, lookFor, onThemeChange, openModal } from './components.js';
 import { relTime } from './fmt.js';
 import { notifyRoute as tipsRoute, closeTip, onboardingDone } from './tips.js';
@@ -437,7 +437,7 @@ function checkedRecently(st) {
 function renderUpdateBadge() {
   if (!updateBadge) return;
   const last = updateStatus?.last;
-  const available = !!(last?.updateAvailable && !last.error && identity.isAdmin);
+  const available = updateWorthOffering(last) && !!identity.isAdmin;
   updateBadge.hidden = !available;
   if (!available) return;
   updateBadgeLabel.textContent = last.latestVersion || 'Update';
@@ -457,7 +457,7 @@ function skipVersion(v) {
 function promptForUpdate() {
   const last = updateStatus?.last;
   if (promptedThisLoad || !identity.isAdmin || !onboardingDone() || location.hash.includes('/onboarding')) return;
-  if (!updateStatus?.promptOnOpen || !last?.updateAvailable || last.error) return;
+  if (!updateStatus?.promptOnOpen || !updateWorthOffering(last)) return;
   if (!updateStatus.canApply || !last.assetUrl) return; // nothing this dialog could do
   if (skippedVersion() === last.latestVersion) return;
   promptedThisLoad = true;
