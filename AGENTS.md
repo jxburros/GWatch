@@ -76,7 +76,7 @@ If a referenced document is missing, proceed with the available context and reco
 
 ## 5. Project Summary
 
-GWatch is a self-hosted, local-first network and service monitor for a home or small office. It is one Go binary with an embedded, dependency-free web interface, plus two separately versioned companions: `gwatch-agent` (hardware readings and remote collectors) and `gwatch-mcp` (an opt-in MCP server). It is in beta (0.8.13); 1.0 is reserved for the first public, stable release.
+GWatch is a self-hosted, local-first network and service monitor for a home or small office. It is one Go binary with an embedded, dependency-free web interface, plus two separately versioned companions: `gwatch-agent` (hardware readings and remote collectors) and `gwatch-mcp` (an opt-in MCP server). It is in beta (0.8.14); 1.0 is reserved for the first public, stable release.
 
 Important context:
 
@@ -172,7 +172,7 @@ npm run test:e2e # Playwright + axe
 python3 scripts/ci/check-md-links.py .   # Markdown links and anchors
 ```
 
-Windows installers, macOS collectors, PostgreSQL/MySQL, packaging and the service lifecycle are exercised in CI (pull-request, nightly and release tiers; `docs/development/DEVELOPMENT.md#continuous-integration`) and by the hand checks in `docs/development/RELEASE-TEST-PLAN.md`. Do not claim something was tested if it was not.
+Windows installers, macOS collectors, PostgreSQL/MySQL, packaging and the service lifecycle are exercised in CI and by the hand checks in `docs/development/RELEASE-TEST-PLAN.md`. Do not claim something was tested if it was not.
 
 ---
 
