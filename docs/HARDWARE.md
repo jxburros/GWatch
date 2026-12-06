@@ -557,7 +557,7 @@ Whoever can intercept that first connection can read the readings and feed
 GWatch false ones. Nothing more, since the token grants nothing else.
 
 An agent given a token rather than a pairing code (`--token … --insecure`) does
-the same from agent 0.8.10: it holds the server to the key it showed first, and
+the same from agent 0.8.11: it holds the server to the key it showed first, and
 once GWatch has accepted a reading it writes that key to `agent.json` as
 `certPin` and turns `insecure` off there. Earlier agents enrolled this way
 accepted any certificate on every connection. If the server's certificate is

@@ -223,7 +223,7 @@ without disabling verification permanently on a token-bearing client — and was
 
 What `--insecure` has always meant when pairing is trust on first use: the key
 the server shows then is kept as `certPin` and a different one is refused. From
-agent 0.8.10 an agent enrolled with `--token` does the same (issue #295); before
+agent 0.8.11 an agent enrolled with `--token` does the same (issue #295); before
 that it skipped verification on every connection, which was a defect and not
 this decision. The declined proposal, a `--pin` printed by the pairing dialog,
 stays declined.

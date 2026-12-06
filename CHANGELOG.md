@@ -10,9 +10,9 @@ release is published as `v<VERSION>` by the Release workflow, dispatched from
 `main`. It refuses to publish a tag that disagrees with the file — see
 [`docs/development/RELEASING.md`](docs/development/RELEASING.md).
 
-## 0.8.14 (not yet released)
+## 0.8.15 (not yet released)
 
-GWatch 0.8.14 and gwatch-agent 0.8.10 ship together. A round of security
+GWatch 0.8.15 and gwatch-agent 0.8.11 ship together. A round of security
 fixes and small corrections from the October and November reviews.
 
 ### Security
@@ -73,6 +73,20 @@ fixes and small corrections from the October and November reviews.
   token header and limit, the backup password minimum and the two directory
   fields; `docs/HARDWARE.md` the agent's certificate pin.
 
+## 0.8.14 (not yet released)
+
+GWatch 0.8.14 and gwatch-agent 0.8.10 ship together. No change to either
+program: this release brings the browser tests back to life on GitHub's
+current runners.
+
+### Development
+
+- **Playwright 1.65.2** for the browser and accessibility tests (was 1.56.1).
+  GitHub's `ubuntu-latest` runner moved to Ubuntu 26.04, where Playwright 1.56
+  refused to install Chromium, so the browser tests had failed on every CI run
+  of `main` since mid-November. axe-core stays at 4.13.0, so the accessibility
+  rules are unchanged. The two jobs that run the browser tests, which 0.8.13
+  had pinned to Ubuntu 24.04 to get round this, are back on `ubuntu-latest`.
 ## 0.8.13 (not yet released)
 
 GWatch 0.8.13 and gwatch-agent 0.8.9 ship together. No change to either
