@@ -10,6 +10,20 @@ release is published as `v<VERSION>` by the Release workflow, dispatched from
 `main`. It refuses to publish a tag that disagrees with the file — see
 [`docs/development/RELEASING.md`](docs/development/RELEASING.md).
 
+## 0.8.16 (not yet released)
+
+GWatch 0.8.16 and gwatch-agent 0.8.12 ship together. One correction to how a
+failed notification channel is recorded; no change to the agent.
+
+### Fixed
+
+- **A failed notification channel said it was waiting before it was** (#321).
+  When an "also notify" channel failed, the timeline entry saying GWatch would
+  keep trying was written before the alert was put in the outbox, and it said
+  so even if the alert could not be queued. The alert is now queued first, as
+  a failed e-mail already was, and the entry says it is waiting only when it
+  is. On a slower database the nightly checks caught the gap.
+
 ## 0.8.15 (not yet released)
 
 GWatch 0.8.15 and gwatch-agent 0.8.11 ship together. A round of security
